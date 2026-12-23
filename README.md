@@ -1,81 +1,146 @@
 # AFCON 2025 ETL Pipeline
 
-A production-ready, but basic, Extract-Transform-Load (ETL) pipeline for processing AFCON 2025 (Africa Cup of Nations) football match data into a PostgreSQL database.
+An end-to-end Extract, Transform, Load (ETL) pipeline for processing Africa Cup of Nations 2025 football match data from CSV into PostgreSQL.
 
-## 📋 Project Overview
+Built as a personal data engineering project to practise modular pipeline design, data transformation, relational databases, idempotent upserts and transaction management.
 
-This ETL pipeline automates the process of:
-- **Extracting** match data from a CSV file
-- **Transforming** the data by parsing dates and structuring it for database storage
-- **Loading** the processed data into a PostgreSQL database
+## Overview
 
-The pipeline is designed to be robust, with comprehensive error handling, data validation, and verification mechanisms.
+The pipeline processes a dataset containing 52 football matches through three stages:
 
----
+- **Extract:** Read raw match data from a CSV file using pandas.
+- **Transform:** Parse match dates, derive temporal attributes, handle missing values and remove duplicate records.
+- **Load:** Store the transformed data in PostgreSQL using parameterised SQL queries and conflict-aware upserts.
 
-## 🏗️ Project Structure
+## Data Flow
 
+```mermaid
+flowchart LR
+    A[CSV Dataset] --> B[Extract]
+    B --> C[Transform]
+    C --> D[Load]
+    D --> E[(PostgreSQL)]
 ```
+
+## Technology Stack
+
+| Technology | Purpose                                   |
+| ---------- | ----------------------------------------- |
+| Python     | Pipeline implementation and orchestration |
+| pandas     | Data extraction and transformation        |
+| PostgreSQL | Relational data storage                   |
+| psycopg2   | PostgreSQL database connectivity          |
+| SQL        | Data insertion, updates and verification  |
+
+## Project Structure
+
+```text
 afcon-etl/
 ├── afcon_etl/
-│   ├── main.py          # Main orchestrator / entry point
+│   ├── main.py
 │   ├── extract/
 │   │   ├── __init__.py
-│   │   └── extract.py       # Data extraction logic
+│   │   └── extract.py
 │   ├── transform/
 │   │   ├── __init__.py
-│   │   └── transform.py     # Data transformation logic
+│   │   └── transform.py
 │   └── load/
 │       ├── __init__.py
-│       └── load.py          # Data loading logic
+│       └── load.py
 ├── data/
-│   └── afcon-2025-MoroccoStandardTime.csv  # Input data
-├── requirements.txt          # Python dependencies
-└── README.md               # This file
+│   └── afcon-2025-MoroccoStandardTime.csv
+├── sql/
+│   └── schema.sql
+├── .env.example
+├── .gitignore
+├── requirements.txt
+└── README.md
 ```
 
----
+## Getting Started
 
-## 🔧 Dependencies
+### Prerequisites
 
-- **pandas** (3.0.0) - Data manipulation and CSV reading
-- **psycopg2** (2.9.11) - PostgreSQL database adapter
-- **python-dateutil** (2.9.0.post0) - Date/time utilities
+- Python 3.11 or later
+- PostgreSQL
+- pip
+- Git
 
-### Full Requirements
-See `requirement.txt` for complete list of all dependencies.
+### 1. Clone the Repository
 
----
-
-## 📥 Installation
-
-### 1. Clone/Setup the Project
 ```bash
-cd /home/dexter/work/afcon-etl
+git clone https://github.com/Dexter88xD/afcon-etl.git
+cd afcon-etl
 ```
 
-### 2. Create Virtual Environment (Optional but Recommended)
+### 2. Create a Virtual Environment
+
 ```bash
 python3 -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
+source venv/bin/activate
 ```
 
 ### 3. Install Dependencies
+
 ```bash
-pip install -r requirement.txt
+python3 -m pip install -r requirements.txt
 ```
 
-### 4. Configure Database Connection
+### 4. Configure PostgreSQL
 
-Create a local environment configuration:
+Ensure PostgreSQL is running and that a dedicated database and application role exist.
+
+For a fresh local PostgreSQL installation on Linux, connect as the database administrator:
+
+```bash
+sudo -u postgres psql
+```
+
+Create the application role:
+
+```sql
+CREATE ROLE afcon_user LOGIN;
+```
+
+Set its password interactively:
+
+```sql
+\password afcon_user
+```
+
+Create the database:
+
+```sql
+CREATE DATABASE afcon_db OWNER afcon_user;
+```
+
+Exit PostgreSQL:
+
+```sql
+\q
+```
+
+Skip these steps if you already have an appropriate database and application role.
+
+### 5. Configure Environment Variables
+
+Create a local configuration file:
 
 ```bash
 cp .env.example .env
 ```
 
-Update `.env` with your PostgreSQL credentials.
+Update `.env` with your PostgreSQL connection details:
 
-Load the environment variables before running the pipeline:
+```dotenv
+DB_NAME=afcon_db
+DB_USER=afcon_user
+DB_PASSWORD=your_password
+DB_HOST=localhost
+DB_PORT=5432
+```
+
+Load the environment variables using a Bash-compatible shell:
 
 ```bash
 set -a
@@ -83,290 +148,129 @@ source .env
 set +a
 ```
 
-Never commit `.env` to version control.
+The `.env` file is excluded from version control. Never commit actual database credentials.
 
-### 5. Create Database Table
-```sql
-CREATE TABLE matches (
-    match_number INTEGER PRIMARY KEY,
-    round_number TEXT,
-    match_year INTEGER,
-    match_month INTEGER,
-    match_day INTEGER,
-    match_time TIME,
-    location VARCHAR(255),
-    home_team VARCHAR(100),
-    away_team VARCHAR(100),
-    group_name VARCHAR(50),
-    result VARCHAR(50)
-);
+### 6. Initialise the Database Schema
+
+```bash
+psql -h "$DB_HOST" -p "$DB_PORT" \
+     -U "$DB_USER" -d "$DB_NAME" -W \
+     -v ON_ERROR_STOP=1 -f sql/schema.sql
 ```
 
----
+The schema defines the `matches` table, including a primary key on `match_number`.
 
-## 🚀 Usage
+## Usage
 
-### Run the ETL Pipeline
+Run the pipeline from the repository root:
+
 ```bash
-# Run main script directly
 python3 afcon_etl/main.py
 ```
 
-### Expected Output
-```
-==================Printing the head:==================
-   Match Number Round Number              Date ...
-0             1            1  21/12/2025 20:00 ...
-1             2            1  22/12/2025 15:00 ...
-...
+Expected output:
 
-==================Printing the shape:==================
-Shape =  (52, 8)
-
-==================Printing the columns:===============
-Columns =  ['Match Number', 'Round Number', 'Date', 'Location', ...]
-
+```text
 Data extracted successfully!
 Data transformed successfully!
-Data loaded successfully! 52 records inserted.
+Data loaded successfully! 52 records verified.
 ```
 
----
+Running the pipeline multiple times does not create duplicate match identifiers. Existing records are updated using PostgreSQL's `ON CONFLICT` clause.
 
-## 📊 Data Flow Architecture
+## Implementation
 
-```
-CSV File
-   ↓
-extract_data() 
-   ├─ Reads CSV using pandas
-   ├─ Displays head, shape, columns
-   └─ Returns DataFrame
-   ↓
-transform_data()
-   ├─ Copies DataFrame
-   ├─ Parses Date column (DD/MM/YYYY HH:MM format)
-   ├─ Extracts: year, month, day, time
-   ├─ Removes original Date column
-   ├─ Handles NULL values
-   ├─ Removes duplicates
-   └─ Returns cleaned DataFrame
-   ↓
-load_data()
-   ├─ Connects to PostgreSQL
-   ├─ Iterates through rows
-   ├─ Inserts/updates data (ON CONFLICT)
-   ├─ Verifies row count
-   ├─ Commits transaction
-   └─ Closes connection
-   ↓
-Database ✓
-```
+### Extraction
 
----
+The extraction module:
 
-## 📁 Module Descriptions
+- Resolves the CSV file path independently of the current working directory.
+- Reads the dataset into a pandas DataFrame.
+- Displays a preview, dataset shape and column names.
 
-### **extract.py**
-**Purpose:** Read data from CSV file
+### Transformation
 
-**Key Features:**
-- Directory-independent file path using `Path(__file__).parent`
-- Displays data preview (head, shape, columns)
-- Returns pandas DataFrame
+The transformation module:
 
-**Function:** `extract_data() → DataFrame`
+- Parses match dates using the specified date format.
+- Extracts year, month, day and time attributes.
+- Removes the original date column.
+- Handles missing values and removes duplicate rows.
 
----
+### Loading
 
-### **transform.py**
-**Purpose:** Clean and structure data for database storage
+The loading module:
 
-**Transformations:**
-- Converts Date string to datetime (format: `%d/%m/%Y %H:%M`)
-- Extracts year, month, day, and time as separate columns
-- Removes original Date column
-- Fills NULL values
-- Removes duplicate rows
+- Reads database credentials from environment variables.
+- Executes parameterised SQL queries.
+- Uses `INSERT ... ON CONFLICT DO UPDATE` for repeatable executions.
+- Verifies the table row count before committing the transaction.
+- Rolls back uncommitted changes when an error occurs.
+- Closes database cursors and connections.
 
-**Function:** `transform_data(df: DataFrame) → DataFrame`
+### Orchestration
 
----
+The entry point, `main.py`, coordinates the extraction, transformation and loading stages sequentially.
 
-### **load.py**
-**Purpose:** Insert processed data into PostgreSQL
+Exceptions are handled centrally, and the pipeline returns:
 
-**Key Features:**
-- Secure PostgreSQL connection
-- `INSERT ... ON CONFLICT` for idempotent operations
-- Try/except/finally error handling
-- Safe cleanup (checks if variables exist before closing)
-- Verification query: confirms 52 records inserted
-- Dynamic count verification using `clean_df.shape[0]`
+| Exit Code | Meaning                         |
+| --------- | ------------------------------- |
+| `0`       | Pipeline completed successfully |
+| `1`       | Pipeline execution failed       |
 
-**Function:** `load_data(clean_df: DataFrame) → None`
+## Verification
 
----
-
-### **main.py**
-**Purpose:** Orchestrate the ETL pipeline
-
-**Features:**
-- Imports all ETL functions
-- Wires functions in correct order
-- Central error handling
-- Clean exit on success or error
-
----
-
-## ✅ Data Validation
-
-The pipeline includes multiple validation checkpoints:
-
-1. **Extract Phase**
-   - Verifies CSV file exists
-   - Checks data shape (52 rows × 8 columns)
-
-2. **Transform Phase**
-   - Validates date parsing (handles coerce errors)
-   - Removes duplicates
-   - Fills NULL values
-
-3. **Load Phase**
-   - Verifies database connection
-   - Checks row count matches expected (52 records)
-   - Displays error if count mismatch
-
----
-
-## 🔐 Error Handling
-
-The pipeline implements comprehensive error handling:
-
-### Extract Level
-```python
-# Validates file path using Path(__file__)
-# Catches CSV reading errors
-```
-
-### Transform Level
-```python
-# Handles invalid date formats with errors="coerce"
-# Safely handles NULL values
-```
-
-### Load Level
-```python
-try:
-    # Connection and data insertion
-except Exception as e:
-    # Catches DB errors, constraint violations, etc.
-finally:
-    # Always closes connections safely
-```
-
----
-
-## 🐛 Troubleshooting
-
-### Error: `ModuleNotFoundError: No module named 'pandas'`
-**Solution:**
-```bash
-pip install -r requirement.txt
-```
-
-### Error: `psycopg2.OperationalError: could not connect to server`
-**Check:**
-- PostgreSQL is running
-- Database credentials are correct in `load.py`
-- Database host/port are correct
-
-### Error: `FileNotFoundError: [Errno 2] No such file or directory`
-**Check:**
-- CSV file exists at `data/afcon-2025-MoroccoStandardTime.csv`
-- Run from project root directory: `/home/dexter/work/afcon-etl`
-
-### Error: `relation "matches" does not exist`
-**Solution:**
-- Create the database table using the SQL provided in Installation section
-
----
-
-## 📈 Features
-
-✅ **Robust Error Handling** - Try/except/finally blocks throughout  
-✅ **Data Validation** - Verifies row counts and data integrity  
-✅ **Directory-Independent** - Works from any execution directory  
-✅ **Idempotent Operations** - Uses ON CONFLICT for safe re-runs  
-✅ **Clean Code** - Separated concerns (extract, transform, load)  
-✅ **Production Ready** - Error messages and status reporting  
-
----
-
-## 📝 Sample Data
-
-The dataset contains AFCON 2025 match information:
-- **52 matches** from group stage through finals
-- **Dates:** December 21, 2025 - January 18, 2026
-- **Columns:** Match Number, Round, Date, Location, Teams, Group, Result
-
-### Example Record
-```
-Match Number: 1
-Round Number: 1
-Date: 21/12/2025 20:00 → year: 2025, month: 12, day: 21, time: 20:00:00
-Location: Stade Prince Moulay Abdellah
-Home Team: Morocco
-Away Team: Comoros
-Group: Group A
-Result: 2 - 0
-```
-
----
-
-## 🔄 Pipeline Run Example
+### Successful Execution
 
 ```bash
-$ python3 afcon_etl/main.py
-
-==================Printing the head:==================
-   Match Number Round Number              Date  ... Away Team    Group Result
-0             1            1  21/12/2025 20:00  ...   Comoros  Group A  2 - 0
-1             2            1  22/12/2025 15:00  ...    Zambia  Group A  1 - 1
-[5 rows × 8 columns]
-
-==================Printing the shape:==================
-Shape =  (52, 8)
-
-==================Printing the columns:===============
-Columns =  ['Match Number', 'Round Number', 'Date', 'Location', 'Home Team', 'Away Team', 'Group', 'Result']
-
-Data extracted successfully!
-Data transformed successfully!
-Data loaded successfully! 52 records inserted.
+python3 afcon_etl/main.py
+echo $?
 ```
 
----
+Expected exit code: `0`.
 
-## 🎯 Next Steps / Enhancements
+### Database Connection Failure
 
-Possible future improvements:
-- Add logging to file instead of just print statements
-- Implement data quality checks (validate team names, dates)
-- Add support for incremental loads (only new matches)
-- Schedule pipeline runs with cron/Task Scheduler
-- Add data rollback functionality
-- Implement metrics/monitoring (execution time, row counts)
-- Add configuration file for database credentials
+```bash
+DB_NAME=nonexistent_db python3 afcon_etl/main.py
+echo $?
+```
 
----
+Expected exit code: `1`.
 
-## 📄 License
+### Repeatable Execution
 
-This project is part of the AFCON ETL Pipeline learning/demo project.
+Execute the pipeline twice:
 
----
+```bash
+python3 afcon_etl/main.py
+python3 afcon_etl/main.py
+```
 
-**Last Updated:** February 6, 2026  
-**Version:** 1.0  
-**Status:** ✅ Production Ready
+Verify the number of records in PostgreSQL:
+
+```sql
+SELECT COUNT(*) FROM matches;
+```
+
+Expected result for the supplied dataset: 52 records.
+
+The current row-count verification assumes that the `matches` table is dedicated to this dataset.
+
+## Future Improvements
+
+- Add explicit data quality and schema validation.
+- Improve record-level verification.
+- Introduce automated unit and integration tests.
+- Replace print statements with structured logging.
+- Support incremental data ingestion.
+- Introduce pipeline scheduling and monitoring.
+
+## Author
+
+**Soulaiman Hamdan**
+
+- [GitHub](https://github.com/Dexter88xD)
+- [LinkedIn](https://www.linkedin.com/in/soulaiman-hamdan-471643175/)
+- [Portfolio](https://soulaiman-hamdan.vercel.app/)
