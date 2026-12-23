@@ -1,16 +1,18 @@
+import os
 import psycopg2
 
+
 def load_data(clean_df):
-	try:
-		conn = psycopg2.connect(
-			dbname = "afcon_db",
-			user = "dexter",
-			password = "123",
-			host = "localhost",
-			port = "5432"
-		)
-		cur = conn.cursor()
-		insert_query = """
+    try:
+        conn = psycopg2.connect(
+            dbname=os.environ["DB_NAME"],
+            user=os.environ["DB_USER"],
+            password=os.environ["DB_PASSWORD"],
+            host=os.getenv("DB_HOST", "localhost"),
+            port=os.getenv("DB_PORT", "5432"),
+        )
+        cur = conn.cursor()
+        insert_query = """
 		INSERT INTO matches
 		(match_number, round_number, match_year, match_month, match_day, match_time,
 		location, home_team, away_team, group_name, result)
@@ -28,35 +30,36 @@ def load_data(clean_df):
 			result = EXCLUDED.result;
 		"""
 
+        for idx, row in clean_df.iterrows():
+            cur.execute(
+                insert_query,
+                (
+                    row["Match Number"],
+                    row["Round Number"],
+                    row["year"],
+                    row["month"],
+                    row["day"],
+                    row["time"],
+                    row["Location"],
+                    row["Home Team"],
+                    row["Away Team"],
+                    row["Group"],
+                    row["Result"],
+                ),
+            )
 
-		for idx, row in clean_df.iterrows():
-			cur.execute(insert_query, (
-				row['Match Number'],
-				row['Round Number'],
-				row['year'],
-				row['month'],
-				row['day'],
-				row['time'],
-				row['Location'],
-				row['Home Team'],
-				row['Away Team'],
-				row['Group'],
-				row['Result']
-		))
+        conn.commit()
+        cur.execute("SELECT COUNT(*) FROM matches;")
+        count = cur.fetchone()[0]
+        if count == clean_df.shape[0]:
+            print(f"Data loaded successfully! {count} records inserted.")
+        else:
+            raise Exception(f"Expected 52 records, found {count}")
+    except Exception as e:
+        print("Error:", e)
 
-		
-		conn.commit()
-		cur.execute("SELECT COUNT(*) FROM matches;")
-		count = cur.fetchone()[0]
-		if count == clean_df.shape[0]:
-			print(f"Data loaded successfully! {count} records inserted.")
-		else:
-			raise Exception(f"Expected 52 records, found {count}")
-	except Exception as e:
-		print("Error:", e)
-
-	finally:
-		if 'cur' in locals():
-			cur.close()
-		if 'conn' in locals():
-			conn.close()
+    finally:
+        if "cur" in locals():
+            cur.close()
+        if "conn" in locals():
+            conn.close()

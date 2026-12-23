@@ -66,16 +66,24 @@ pip install -r requirement.txt
 ```
 
 ### 4. Configure Database Connection
-Edit `afcon_etl/load/load.py` and update the connection parameters:
-```python
-conn = psycopg2.connect(
-    dbname="afcon_db",      # Your database name
-    user="user",          # Your database user
-    password="123",         # Your database password
-    host="localhost",       # Your database host
-    port="5432"            # Your database port
-)
+
+Create a local environment configuration:
+
+```bash
+cp .env.example .env
 ```
+
+Update `.env` with your PostgreSQL credentials.
+
+Load the environment variables before running the pipeline:
+
+```bash
+set -a
+source .env
+set +a
+```
+
+Never commit `.env` to version control.
 
 ### 5. Create Database Table
 ```sql
