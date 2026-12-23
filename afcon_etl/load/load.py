@@ -30,7 +30,7 @@ def load_data(clean_df):
 			result = EXCLUDED.result;
 		"""
 
-        for idx, row in clean_df.iterrows():
+        for _, row in clean_df.iterrows():
             cur.execute(
                 insert_query,
                 (
@@ -48,15 +48,19 @@ def load_data(clean_df):
                 ),
             )
 
-        conn.commit()
         cur.execute("SELECT COUNT(*) FROM matches;")
         count = cur.fetchone()[0]
-        if count == clean_df.shape[0]:
-            print(f"Data loaded successfully! {count} records inserted.")
-        else:
-            raise Exception(f"Expected 52 records, found {count}")
-    except Exception as e:
-        print("Error:", e)
+        expected = clean_df.shape[0]
+
+        if count != expected:
+            raise ValueError(f"Expected {expected} records, found {count}")
+
+        conn.commit()
+        print(f"Data loaded successfully! {count} records verified.")
+    except Exception:
+        if "conn" in locals():
+            conn.rollback()
+        raise
 
     finally:
         if "cur" in locals():
