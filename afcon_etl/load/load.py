@@ -48,9 +48,14 @@ def load_data(clean_df):
                 ),
             )
 
-        cur.execute("SELECT COUNT(*) FROM matches;")
+        match_numbers = [int(number) for number in clean_df["Match Number"]]
+        cur.execute(
+            "SELECT COUNT(*) FROM matches WHERE match_number = ANY(%s);",
+            (match_numbers,),
+        )
+
         count = cur.fetchone()[0]
-        expected = clean_df.shape[0]
+        expected = len(match_numbers)
 
         if count != expected:
             raise ValueError(f"Expected {expected} records, found {count}")

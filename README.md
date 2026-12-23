@@ -2,35 +2,36 @@
 
 An end-to-end Extract, Transform, Load (ETL) pipeline for processing Africa Cup of Nations 2025 football match data from CSV into PostgreSQL.
 
-Built as a personal data engineering project to practise modular pipeline design, data transformation, relational databases, idempotent upserts and transaction management.
+Built as a personal data engineering project to practise modular pipeline design, data transformation, data quality validation, relational databases, idempotent upserts and transaction management.
 
 ## Overview
 
 The pipeline processes a dataset containing 52 football matches through three stages:
 
 - **Extract:** Read raw match data from a CSV file using pandas.
-- **Transform:** Parse match dates, derive temporal attributes, handle missing values and remove duplicate records.
-- **Load:** Store the transformed data in PostgreSQL using parameterised SQL queries and conflict-aware upserts.
+- **Transform:** Validate the dataset, parse match dates, derive temporal attributes, handle missing values and remove duplicate records.
+- **Load:** Store the transformed data in PostgreSQL using parameterised SQL queries, conflict-aware upserts and transactional verification.
 
 ## Data Flow
 
 ```mermaid
 flowchart LR
     A[CSV Dataset] --> B[Extract]
-    B --> C[Transform]
-    C --> D[Load]
+    B --> C[Validate and Transform]
+    C --> D[Load and Verify]
     D --> E[(PostgreSQL)]
 ```
 
 ## Technology Stack
 
-| Technology | Purpose                                   |
-| ---------- | ----------------------------------------- |
-| Python     | Pipeline implementation and orchestration |
-| pandas     | Data extraction and transformation        |
-| PostgreSQL | Relational data storage                   |
-| psycopg2   | PostgreSQL database connectivity          |
-| SQL        | Data insertion, updates and verification  |
+| Technology | Purpose |
+| --- | --- |
+| Python | Pipeline implementation and orchestration |
+| pandas | Data extraction, validation and transformation |
+| PostgreSQL | Relational data storage |
+| psycopg2 | PostgreSQL database connectivity |
+| SQL | Data insertion, updates and verification |
+| unittest | Automated unit testing |
 
 ## Project Structure
 
@@ -51,6 +52,8 @@ afcon-etl/
 │   └── afcon-2025-MoroccoStandardTime.csv
 ├── sql/
 │   └── schema.sql
+├── tests/
+│   └── test_transform.py
 ├── .env.example
 ├── .gitignore
 ├── requirements.txt
@@ -168,11 +171,11 @@ Run the pipeline from the repository root:
 python3 afcon_etl/main.py
 ```
 
-Expected output:
+Expected completion output:
 
 ```text
 Data extracted successfully!
-Data transformed successfully!
+Data transformed and validated successfully!
 Data loaded successfully! 52 records verified.
 ```
 
@@ -192,10 +195,32 @@ The extraction module:
 
 The transformation module:
 
-- Parses match dates using the specified date format.
+- Validates the presence of required columns.
+- Rejects empty datasets.
+- Validates match identifiers and match dates.
+- Rejects missing team names and locations.
 - Extracts year, month, day and time attributes.
 - Removes the original date column.
-- Handles missing values and removes duplicate rows.
+- Removes identical duplicate records.
+- Rejects conflicting duplicate match identifiers.
+- Converts missing values into database-compatible null values.
+- Preserves the original input DataFrame.
+
+### Data Quality Rules
+
+| Validation | Behaviour |
+| --- | --- |
+| Missing required columns | Reject dataset |
+| Empty dataset | Reject dataset |
+| Missing, negative or non-integer match identifiers | Reject dataset |
+| Invalid or missing dates | Reject dataset |
+| Missing home team, away team or location | Reject dataset |
+| Identical duplicate rows | Remove duplicates |
+| Conflicting duplicate match identifiers | Reject dataset |
+
+Missing group information is permitted because knockout-stage matches do not belong to a group.
+
+Validation failures raise exceptions and prevent the loading stage from executing.
 
 ### Loading
 
@@ -204,20 +229,23 @@ The loading module:
 - Reads database credentials from environment variables.
 - Executes parameterised SQL queries.
 - Uses `INSERT ... ON CONFLICT DO UPDATE` for repeatable executions.
-- Verifies the table row count before committing the transaction.
+- Verifies the presence of imported match identifiers before committing the transaction.
 - Rolls back uncommitted changes when an error occurs.
+- Propagates exceptions to the pipeline orchestrator.
 - Closes database cursors and connections.
+
+The verification query checks only the match identifiers processed during the current execution, rather than counting every record in the database table.
 
 ### Orchestration
 
 The entry point, `main.py`, coordinates the extraction, transformation and loading stages sequentially.
 
-Exceptions are handled centrally, and the pipeline returns:
+Exceptions are handled centrally and reported to standard error.
 
-| Exit Code | Meaning                         |
-| --------- | ------------------------------- |
-| `0`       | Pipeline completed successfully |
-| `1`       | Pipeline execution failed       |
+| Exit Code | Meaning |
+| --- | --- |
+| `0` | Pipeline completed successfully |
+| `1` | Pipeline execution failed |
 
 ## Verification
 
@@ -248,21 +276,62 @@ python3 afcon_etl/main.py
 python3 afcon_etl/main.py
 ```
 
-Verify the number of records in PostgreSQL:
+Verify the match records from the supplied dataset:
 
 ```sql
-SELECT COUNT(*) FROM matches;
+SELECT COUNT(*)
+FROM matches
+WHERE match_number BETWEEN 1 AND 52;
 ```
 
-Expected result for the supplied dataset: 52 records.
+Expected result: 52 records.
 
-The current row-count verification assumes that the `matches` table is dedicated to this dataset.
+The primary key and conflict-aware upserts prevent duplicate match identifiers during repeated executions.
+
+## Automated Tests
+
+The project includes 11 transformation unit tests implemented using Python's built-in `unittest` framework.
+
+Run the test suite from the repository root:
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+The test suite covers:
+
+- Successful date transformation.
+- Input DataFrame immutability.
+- Missing required columns.
+- Empty datasets.
+- Invalid dates.
+- Missing dates.
+- Invalid match identifiers.
+- Missing team names.
+- Identical duplicate records.
+- Conflicting duplicate match identifiers.
+- Nullable group information for knockout-stage matches.
+
+The transformation tests run independently of PostgreSQL.
+
+## Key Engineering Concepts
+
+This project demonstrates:
+
+- Modular ETL architecture and separation of concerns.
+- Data cleaning and validation.
+- Environment-based configuration.
+- Parameterised SQL queries.
+- Idempotent database operations.
+- Transaction management and rollback.
+- Exception propagation and meaningful exit codes.
+- Automated unit testing.
+- Reproducible database initialisation.
 
 ## Future Improvements
 
-- Add explicit data quality and schema validation.
-- Improve record-level verification.
-- Introduce automated unit and integration tests.
+- Extend validation to match results and tournament-specific business rules.
+- Introduce automated database integration tests.
 - Replace print statements with structured logging.
 - Support incremental data ingestion.
 - Introduce pipeline scheduling and monitoring.
